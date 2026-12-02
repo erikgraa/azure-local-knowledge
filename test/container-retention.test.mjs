@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { manifestReferences, planRetention, retainContainers } from '../scripts/container-retention.mjs';
 
 const now = new Date('2026-11-10T12:00:00Z');
@@ -27,7 +30,8 @@ test('only old exclusively dated/SHA versions expire; preserve anchors, releases
     version(7, []), version(8, ['2026-11-01']), version(9, ['2026-02-30']), version(10, ['nightly-20260901']),
     version(11, ['sha-abcdef3'], undefined, { updated_at: '2026-11-09T00:00:00Z' }),
     version(12, ['sha-abcdef4'], undefined, { created_at: '2026-11-09T00:00:00Z', updated_at: '2026-11-09T00:00:00Z' }),
-    version(13, ['sha-abcdef5'], undefined, { updated_at: '2026-10-11T12:00:00Z' })];
+    version(13, ['sha-abcdef5'], undefined, { updated_at: '2026-10-11T12:00:00Z' }),
+    version(14, ['0.9.0', '2026-09-02', 'sha-abcdef6'])];
   assert.deepEqual(planRetention(versions, new Set(), now).map(v => v.id), [2, 3]);
   assert.deepEqual(planRetention(versions, new Set([versions[1].name]), now).map(v => v.id), [3]);
 });
@@ -162,6 +166,8 @@ test('workflow preserves refresh ordering, tags and serialized publication; clea
   assert.match(workflow, /cron: '17 4 \* \* \*'/);
   assert.match(workflow, /group: pages\s+cancel-in-progress: false/);
   assert.match(workflow, /type=raw,value=latest/);
+  assert.match(workflow, /require\("\.\/package\.json"\)/);
+  assert.match(workflow, /type=raw,value=\$\{\{ steps.package.outputs.version \}\}/);
   assert.match(workflow, /type=raw,value=\$\{\{ steps.index.outputs.date \}\}/);
   assert.match(workflow, /type=sha,prefix=sha-/);
   assert.ok(workflow.indexOf('Build index from live sources') < workflow.indexOf('Build site for the container image'));
@@ -169,4 +175,28 @@ test('workflow preserves refresh ordering, tags and serialized publication; clea
   const paths = workflow.slice(workflow.indexOf('    paths:'), workflow.indexOf('  schedule:'));
   for (const input of ['src/**', 'public/**', 'schema/**', 'scripts/**', 'Dockerfile', 'package-lock.json', '.github/workflows/deploy.yml']) assert.ok(paths.includes(input));
   assert.ok(!paths.includes('README.md') && !paths.includes('docs/**'));
+});
+
+test('workflow reads the package version and rejects invalid image tags', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+  const command = /node -e '([^']+)' >> "\$GITHUB_OUTPUT"/.exec(workflow)?.[1];
+  assert.ok(command);
+  const dir = mkdtempSync(join(tmpdir(), 'azl-version-'));
+  try {
+    const invoke = (version) => {
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ version }));
+      return spawnSync(process.execPath, ['-e', command], { cwd: dir, encoding: 'utf8' });
+    };
+    const valid = invoke('0.9.0');
+    assert.equal(valid.status, 0);
+    assert.equal(valid.stdout.trim(), 'version=0.9.0');
+    assert.equal(invoke('1.2.3-beta.1').stdout.trim(), 'version=1.2.3-beta.1');
+    for (const invalid of ['', 'latest', '1.2.3+build', '1.2.3\nother=value']) {
+      const result = invoke(invalid);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /Docker-compatible version tag/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
