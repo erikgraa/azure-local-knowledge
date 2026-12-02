@@ -44,8 +44,9 @@ systemctl --user enable --now podman-auto-update.timer   # re-pulls :latest dail
 | Tag | Meaning |
 | --- | --- |
 | `latest` | the most recent build |
-| `YYYY-MM-DD` | the date the index was generated (pin a snapshot) |
-| `sha-<commit>` | the exact source commit |
+| `0.9.0` (package version) | the most recent build of that app version, refreshed as content changes |
+| `YYYY-MM-DD` | the date the index was generated |
+| `sha-<commit>` | the source commit used for the build |
 
 Multi-arch (`linux/amd64`, `linux/arm64`). The image also serves `/data/index.json`, `/Search-AzLocalKnowledge.ps1` and `/healthz`, so the cmdlet works against it offline:
 
@@ -58,7 +59,7 @@ Search-AzLocalKnowledge 'SecretNotFoundException'
 Notes:
 - **Pull from your own fork:** replace the image name with `ghcr.io/<owner>/<repo>`.
 - **First publish:** GHCR packages start **private**. Make the package public under *Packages → azure-local-knowledge → Package settings → Change visibility* if you want anonymous pulls.
-- **Freshness:** the data is a snapshot from build time. Pull `latest` again (or pin a dated tag) to update. Relevant code, data, dependency, Docker and deploy-workflow fixes merged to `main`/`master` rebuild the image; documentation-only pushes do not. The daily 04:17 UTC refresh and manual runs are unchanged.
+- **Freshness:** the data is a snapshot from build time. Tags are mutable: a version or SHA tag moves when a new index is built from the same app version or commit, and a date tag can move during the same day. Pull again for updated content; pin an image digest for an exact snapshot. Relevant code, data, dependency, Docker and deploy-workflow fixes merged to `main`/`master` rebuild the image; documentation-only pushes do not. The daily 04:17 UTC refresh and manual runs are unchanged.
 - **Retention:** after each successful container publish, CI deletes versions only when every tag is a recognized `YYYY-MM-DD` or `sha-<7–40 hex>` tag and the version's creation, update and dated tags are all older than 30 days. Versions carrying `latest`, `nightly`, any release or unknown tag are preserved, as are recent versions, all untagged versions and recursively referenced multi-architecture manifests. This is conservative retention, not orphan garbage collection.
 - **Cleanup safety:** the job uses `packages: write`; this repository must have **Admin** access under the GHCR package's *Manage Actions access*. Missing permissions, incomplete/invalid inventory, unreadable/unsupported manifests, digest mismatches or concurrent inventory changes fail cleanup before the affected deletion; Pages remains independent. Publishing and cleanup share the existing serialized `pages` workflow. External package writers must also serialize: GitHub's DELETE API has no atomic tag guard. GitHub may refuse deletion of popular public versions; errors fail the job rather than widening the policy.
 - **Preview cleanup:** `node scripts/container-retention.mjs --dry-run` (also the default without arguments) reads the full package and registry metadata but makes no DELETE requests. Set `GITHUB_REPOSITORY`, `GITHUB_ACTOR` and `GITHUB_TOKEN` using a token with package read access; never expose the token in logs. Offline safety fixtures run with `node --test test/container-retention.test.mjs`.
