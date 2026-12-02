@@ -60,7 +60,7 @@ export function renderCard(item: Item, ctx: CardContext): string {
   let summary = item.symptomSummary ?? item.symptoms;
   // Known issues often open with the very sentence used as the title; don't say it twice.
   if (summary && norm(summary).startsWith(norm(item.title).replace(/ $/, '')) && summary.length <= item.title.length + 40) summary = null;
-  const err = bestError([...item.errorStrings, ...item.aliases.slice(0, 0)], ctx.terms);
+  const err = bestError(item.errorStrings, ctx.terms);
   const fix = item.mitigationSummary;
   const versions = summarizeReleases(item.releases, ctx.allTrainsAsc);
   const link = primaryLink(item);
@@ -83,8 +83,74 @@ export function renderCard(item: Item, ctx: CardContext): string {
   </article>`;
 }
 
-function codeBlock(text: string): string {
-  return `<div class="codeblock"><pre><code>${esc(text)}</code></pre><button class="icon-btn copy" type="button" data-copy="${esc(text)}" aria-label="Copy" title="Copy">${ICONS.copy}</button></div>`;
+function codeBlock(text: string, cls = ''): string {
+  return `<div class="codeblock${cls ? ` ${cls}` : ''}"><pre><code>${esc(text)}</code></pre><button class="icon-btn copy" type="button" data-copy="${esc(text)}" aria-label="Copy" title="Copy">${ICONS.copy}</button></div>`;
+}
+
+const LIST_ITEM = /^( *)(\d+[.)]|[-*+•])\s+(.*)$/;
+
+/** Mitigation text → nested <ol>/<ul> by indentation, paragraphs, and ``` blocks as copyable commands. */
+export function richText(text: string): string {
+  const out: string[] = [];
+  const stack: { indent: number; tag: 'ol' | 'ul' }[] = [];
+  const closeTo = (n: number) => {
+    while (stack.length > n) out.push(`</li></${stack.pop()!.tag}>`);
+  };
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith('```')) {
+      const code: string[] = [];
+      while (++i < lines.length && !lines[i].startsWith('```')) code.push(lines[i]);
+      const body = code.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      // Keep a command inside the step it belongs to.
+      if (body) out.push(codeBlock(body, 'cmd'));
+      continue;
+    }
+    const m = LIST_ITEM.exec(line);
+    if (!m) {
+      closeTo(0);
+      if (line.trim()) out.push(`<p>${esc(line.trim())}</p>`);
+      continue;
+    }
+    const indent = m[1].length;
+    const tag = /\d/.test(m[2]) ? 'ol' : 'ul';
+    while (stack.length && indent < stack[stack.length - 1].indent) closeTo(stack.length - 1);
+    const top = stack[stack.length - 1];
+    if (top && indent === top.indent && top.tag !== tag) closeTo(stack.length - 1);
+    const cur = stack[stack.length - 1];
+    if (!cur || indent > cur.indent) {
+      stack.push({ indent, tag });
+      out.push(`<${tag} class="steps">`);
+    } else out.push('</li>');
+    out.push(`<li>${esc(m[3])}`);
+  }
+  closeTo(0);
+  return out.join('');
+}
+
+/** Aliases minus anything already shown as error text or a code, so the list is only new phrasings. */
+function freshAliases(item: Item): string[] {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const shown = [...item.errorStrings, ...item.errorCodes, item.title].map(norm);
+  return item.aliases.filter((a) => {
+    const n = norm(a);
+    return n && n.length <= 90 && !shown.some((s) => s === n || (n.length > 40 && s.includes(n)));
+  });
+}
+
+const ALIAS_PREVIEW = 6;
+
+function aliasSection(aliases: string[], section: (t: string, b: string) => string): string {
+  if (!aliases.length) return '';
+  const chip = (a: string) => `<button class="chip" type="button" data-search="${esc(a)}">${esc(a)}</button>`;
+  const rest = aliases.slice(ALIAS_PREVIEW);
+  return section(
+    'Also searchable as',
+    `<div class="chips">${aliases.slice(0, ALIAS_PREVIEW).map(chip).join('')}</div>${
+      rest.length ? `<details class="more-aliases"><summary>+${rest.length} more</summary><div class="chips">${rest.map(chip).join('')}</div></details>` : ''
+    }`,
+  );
 }
 
 export function renderDrawer(item: Item, data: IndexData, byId: Map<string, Item>, allTrainsAsc: string[]): string {
@@ -127,10 +193,10 @@ export function renderDrawer(item: Item, data: IndexData, byId: Map<string, Item
   ${item.type === 'tsg' && !removed ? `<div class="callout info">${ICONS.link}<p>This is a summary. The full step-by-step guide, screenshots and scripts are in the <a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">source TSG</a>.</p></div>` : ''}
   ${item.flags.length ? `<div class="callout warn">${ICONS.warn}<div>${item.flags.map((f) => `<p><strong>${esc(f.kind.replace(/-/g, ' '))}:</strong> ${esc(f.message)}</p>`).join('')}</div></div>` : ''}
   ${section('Symptoms', `${item.symptomSummary ? `<p class="lead">${esc(item.symptomSummary)}</p>` : ''}${item.symptoms ? `<p class="prewrap">${esc(item.symptoms)}</p>` : ''}`)}
-  ${section('Error text', item.errorStrings.map(codeBlock).join(''))}
+  ${section('Error text', item.errorStrings.map((e) => codeBlock(e)).join(''))}
   ${item.errorCodes.length ? section('Codes & identifiers', `<div class="chips">${item.errorCodes.map((c) => `<button class="chip code" type="button" data-search="${esc(c)}" title="Search for ${esc(c)}">${esc(c)}</button>`).join('')}</div>`) : ''}
-  ${item.aliases.length ? section('Also searchable as', `<div class="chips">${item.aliases.map((a) => `<button class="chip" type="button" data-search="${esc(a)}">${esc(a)}</button>`).join('')}</div>`) : ''}
-  ${section('Mitigation', `${item.mitigationSummary ? `<p class="lead">${esc(item.mitigationSummary)}</p>` : ''}${item.mitigation ? `<p class="prewrap">${esc(item.mitigation)}</p>` : ''}`)}
+  ${aliasSection(freshAliases(item), section)}
+  ${section('Mitigation', `${item.mitigationSummary ? `<p class="summary"><span class="label">In short</span>${esc(item.mitigationSummary)}</p>` : ''}${item.mitigation ? `<div class="rich">${richText(item.mitigation)}</div>` : ''}`)}
   ${item.releases.length ? section('Affected releases', `<div class="chips">${[...item.releases].reverse().map((r) => `<button class="chip" type="button" data-release="${esc(r)}" title="Show issues for ${esc(r)}">${esc(r)}</button>`).join('')}</div>`) : ''}
   ${related.length ? section('Related', `<ul class="related">${related.map(({ r, target }) => `<li><button type="button" class="rel" data-open="${esc(target.id)}"><span class="badge type type-${target.type}">${esc(TYPE_SHORT[target.type])}</span><span class="rel-title">${esc(target.title)}</span><span class="muted small">${esc(r.relation.replace(/-/g, ' '))}${r.reason ? ` — ${esc(r.reason)}` : ''}</span></button></li>`).join('')}</ul>`) : ''}
   ${section('Details', `<dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`)}

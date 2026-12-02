@@ -53,6 +53,9 @@ test('SPN TSG: title metadata, versions, error text, symptoms and mitigation', (
   assert.ok(p.errorStrings.some((e) => e.includes("raised an exception")));
   assert.match(p.symptoms, /error when trying to run a deployment/);
   assert.ok(p.mitigation && p.mitigationSummary);
+  assert.match(p.mitigation, /^1\. Sign in to Azure Portal\n {4}1\. Name:/m, 'sub-steps keep their indentation');
+  assert.match(p.mitigation, /^```\w*\n[\s\S]*Set-ECESecret[\s\S]*\n```$/m, 'PowerShell commands are kept as a fenced block');
+  assert.doesNotMatch(p.mitigationSummary, /\n|```/);
 });
 
 test('error-42 TSG: unfenced error text under "# Error:" and exit code extraction', () => {

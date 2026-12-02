@@ -12,7 +12,8 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { enrichmentSummary, renderDrawer } = await import('../src/render.ts');
+const { enrichmentSummary, renderDrawer, richText } = await import('../src/render.ts');
+const { highlight } = await import('../src/format.ts');
 hooks.deregister();
 
 const item = blankRecord({
@@ -64,4 +65,23 @@ test('footer does not claim complete enrichment for empty, release-only, or unen
   for (const items of [[], [item], [{ ...item, type: 'release' }]]) {
     assert.equal(enrichmentSummary({ items, enrichment: { enrichedItems: 0, pendingItems: 0 } }), '0 items refined by Copilot');
   }
+});
+
+test('mitigation renders nested steps and copyable command blocks', () => {
+  const html = richText('1. Sign in\n    1. Name it\n    2. Register\n2. Run this:\n```powershell\nSet-Thing -A "x" | Out-Null\n```\nDone.');
+  assert.match(html, /<ol class="steps"><li>Sign in<ol class="steps"><li>Name it<\/li><li>Register<\/li><\/ol><\/li><li>Run this:/);
+  assert.match(html, /<div class="codeblock cmd"><pre><code>Set-Thing -A &quot;x&quot; \| Out-Null<\/code><\/pre><button[^>]*data-copy=/);
+  assert.match(html, /<p>Done\.<\/p>$/);
+});
+
+test('drawer hides aliases that repeat error text and collapses the rest', () => {
+  const aliases = ['ErrX happened', 'alias 1', 'alias 2', 'alias 3', 'alias 4', 'alias 5', 'alias 6', 'alias 7'];
+  const html = render({ ...item, errorStrings: ['ErrX happened'], aliases });
+  assert.doesNotMatch(html, /data-search="ErrX happened"/);
+  assert.match(html, /<summary>\+1 more<\/summary>/);
+});
+
+test('highlight marks only the first occurrence of each term by default', () => {
+  assert.equal(highlight('error and error', ['error']), '<mark>error</mark> and error');
+  assert.equal(highlight('error and error', ['error'], { all: true }), '<mark>error</mark> and <mark>error</mark>');
 });
