@@ -112,9 +112,37 @@ function cleanProse(raw, maxChars) {
   return truncate(lines.join('\n'), maxChars);
 }
 
+/**
+ * Mitigation text that keeps list nesting (leading spaces) and fenced commands (as ``` blocks),
+ * so the UI can render real nested steps with copyable code.
+ */
+function richProse(sections, index, maxChars) {
+  const out = [];
+  for (const s of sectionWithChildren(sections, index)) {
+    for (const n of s.nodes) {
+      if (n.type === 'fence') {
+        if (n.text) out.push('```' + (n.lang || ''), n.text, '```');
+        continue;
+      }
+      const raw = n.text.replace(/\t/g, '    ');
+      const indent = Math.min(/^ */.exec(raw)[0].length, 12);
+      const line = stripMarkdown(raw.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, (m) => m.trim() + ' ')).trim();
+      if (line && !/^[|\-:\s]+$/.test(line)) out.push(' '.repeat(indent) + line);
+    }
+  }
+  const text = out.join('\n');
+  if (text.length <= maxChars) return text;
+  // Never leave a code fence open after truncating.
+  const cut = text.slice(0, maxChars).replace(/\n[^\n]*$/, '');
+  return (cut.match(/^```/gm) ?? []).length % 2 ? `${cut}\n\`\`\`` : cut;
+}
+
+/** Plain text of a rich mitigation (no fences, no indentation) for summaries. */
+const plainOf = (rich) => (rich ? rich.replace(/^```[\s\S]*?^```$/gm, '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n') : rich);
+
 function summarize(text, maxChars) {
   if (!text) return null;
-  const lines = text.split('\n').slice(0, 6);
+  const lines = plainOf(text).split('\n').slice(0, 6);
   return truncate(lines.join(' '), maxChars);
 }
 
@@ -159,7 +187,7 @@ export function parseTsg({ path, content, readmeTitle = null }) {
   // Mitigation
   let mitigation = null;
   const mitIdx = sections.findIndex((s) => s.level > 0 && MITIGATION_HEADING.test(s.title.replace(/[:\s]+$/, '')));
-  if (mitIdx >= 0) mitigation = cleanProse(proseOf(sections, mitIdx), 2500) || null;
+  if (mitIdx >= 0) mitigation = richProse(sections, mitIdx, 4000) || null;
 
   // Error strings: fenced blocks that aren't commands + prose under error-ish headings.
   const errors = [];

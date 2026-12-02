@@ -10,6 +10,7 @@ const PAGE = 30;
 const GROUP_PREVIEW = 10;
 const EXAMPLES = ['SecretNotFoundException', 'Arc registration error 42', 'OperationTimeout', 'Test-Cluster DNS failure', '0x800706BA'];
 const STATUSES = ['open', 'fixed', 'expected'] as const;
+const RELEASE_KEY = 'azl-release';
 
 interface Row {
   item: Item;
@@ -155,29 +156,25 @@ function facetCounts(rows: Row[]) {
 }
 
 // ---------------------------------------------------------------- rendering
-function releaseOptions(selected: string | null): string {
-  const supported = data.releases.filter((r) => r.supported);
-  const older = data.releases.filter((r) => !r.supported);
-  const opt = (r: Release) => `<option value="${esc(r.id)}"${selected === r.id ? ' selected' : ''}>${esc(releaseLabel(r))}${r.osVersions.length ? ` (${esc(r.osVersions.join('/'))})` : ''}</option>`;
-  return `<option value="">Any release</option>
-    <optgroup label="Supported">${supported.map(opt).join('')}</optgroup>
-    <optgroup label="Older / unsupported">${older.map(opt).join('')}</optgroup>`;
-}
-
 function renderFilters(rows: Row[]) {
   const shownCount = rows.filter((r) => itemPasses(r.item)).length;
   const { types, areas, statuses } = facetCounts(rows);
   const typeRow = (t: ItemType) =>
-    `<label class="check"><input type="checkbox" data-filter="type" value="${t}"${state.types.includes(t) ? ' checked' : ''}><span>${esc(t === 'tsg' ? 'Troubleshooting guides' : t === 'known-issue' ? 'Known issues' : 'Releases')}</span><em>${types.get(t) ?? 0}</em></label>`;
+    !types.get(t) && !state.types.includes(t)
+      ? ''
+      : `<label class="check"><input type="checkbox" data-filter="type" value="${t}"${state.types.includes(t) ? ' checked' : ''}><span>${esc(t === 'tsg' ? 'Troubleshooting guides' : t === 'known-issue' ? 'Known issues' : 'Releases')}</span><em>${types.get(t) ?? 0}</em></label>`;
   const statusRow = (s: (typeof STATUSES)[number]) =>
-    `<label class="check"><input type="checkbox" data-filter="status" value="${s}"${state.statuses.includes(s) ? ' checked' : ''}><span>${esc(STATUS_LABEL[s])}</span><em>${statuses.get(s) ?? 0}</em></label>`;
+    !statuses.get(s) && !state.statuses.includes(s)
+      ? ''
+      : `<label class="check"><input type="checkbox" data-filter="status" value="${s}"${state.statuses.includes(s) ? ' checked' : ''}><span>${esc(STATUS_LABEL[s])}</span><em>${statuses.get(s) ?? 0}</em></label>`;
+  const statusRows = STATUSES.map(statusRow).join('');
   const areaList = [...new Set([...areas.keys(), ...state.areas])].sort((a, b) => (areas.get(b) ?? 0) - (areas.get(a) ?? 0) || a.localeCompare(b));
   const active = state.types.length + state.areas.length + state.statuses.length + (state.release ? 1 : 0);
 
   $('#filters').innerHTML = `
     <div class="filter-head"><h2>Filters</h2>${active ? `<button type="button" class="link-btn" data-reset>Reset (${active})</button>` : ''}<button type="button" class="icon-btn only-narrow" data-close-filters aria-label="Close filters">${ICONS.close}</button></div>
     <div class="fgroup"><div class="flabel">Type</div>${(['tsg', 'known-issue', 'release'] as ItemType[]).map(typeRow).join('')}</div>
-    <div class="fgroup"><div class="flabel">Known-issue status</div>${STATUSES.map(statusRow).join('')}</div>
+    ${statusRows ? `<div class="fgroup"><div class="flabel">Known-issue status</div>${statusRows}</div>` : ''}
     <div class="fgroup"><div class="flabel">Area</div><div class="area-list">${areaList.map((a) => `<label class="check"><input type="checkbox" data-filter="area" value="${esc(a)}"${state.areas.includes(a) ? ' checked' : ''}><span>${esc(a)}</span><em>${areas.get(a) ?? 0}</em></label>`).join('') || '<p class="muted small">No areas</p>'}</div></div>
     <div class="fgroup">
       <label class="flabel" for="sort">Sort</label>
@@ -291,14 +288,26 @@ function filterFocusKey(): string | null {
   return null;
 }
 
-/** The release picker under the search box: quick picks until a release is chosen, then a compact summary. */
+/** One release control: Any + the newest supported releases as a segmented picker, older ones in a menu. */
 function renderReleaseRow() {
   const quick = data.releases.filter((r) => r.supported && r.lifecycle?.state !== 'removed').slice(0, 5);
+  const rest = data.releases.filter((r) => !quick.includes(r));
   const chosen = state.release ? releaseById.get(state.release) : null;
+  const inRest = Boolean(chosen && rest.includes(chosen));
+  const remembered = chosen && localStorage.getItem(RELEASE_KEY) === chosen.id;
+  const seg = (label: string, attrs: string, on: boolean, title: string) =>
+    `<button type="button" class="seg${on ? ' active' : ''}" aria-pressed="${on}" ${attrs} title="${esc(title)}">${label}</button>`;
   $('#release-row').innerHTML = `
-    <label class="muted small" for="release">${chosen ? 'Showing results for' : 'Which release are you on?'}</label>
-    <select id="release" data-release-select>${releaseOptions(state.release)}</select>
-    ${chosen ? `<button type="button" class="chip pick active" data-release-clear title="Clear release">${esc(chosen.id)}${ICONS.close}</button>` : quick.map((r) => `<button type="button" class="chip pick" data-release="${esc(r.id)}" title="Show what applies to ${esc(r.id)}">${esc(r.id)}</button>`).join('')}`;
+    <label class="small" for="release">Your release</label>
+    <div class="release-seg" role="group" aria-label="Your release">
+      ${seg('Any', 'data-release-clear', !chosen, 'Show results for every release')}
+      ${quick.map((r) => seg(esc(r.id), `data-release="${esc(r.id)}"`, chosen === r, `${releaseLabel(r)}${r.osVersions.length ? ` (${r.osVersions.join('/')})` : ''}`)).join('')}
+      <select id="release" data-release-select class="seg${inRest ? ' active' : ''}" aria-label="Older releases">
+        <option value="">Older…</option>
+        ${rest.map((r) => `<option value="${esc(r.id)}"${chosen === r ? ' selected' : ''}>${esc(releaseLabel(r))}${r.supported ? '' : ' (unsupported)'}</option>`).join('')}
+      </select>
+    </div>
+    ${remembered ? `<span class="muted small remembered" title="Saved in this browser">remembered</span>` : ''}`;
 }
 
 function update() {
@@ -313,6 +322,7 @@ function update() {
   renderReleaseRow();
   if (refocus) document.querySelector<HTMLElement>(refocus)?.focus({ preventScroll: true });
   ($('#clear') as HTMLButtonElement).hidden = !state.q;
+  document.body.classList.toggle('has-query', Boolean(state.q.trim()));
   const box = $('#q') as HTMLTextAreaElement;
   if (box.value !== state.q) {
     box.value = state.q;
@@ -343,7 +353,7 @@ function renderFooter() {
       <p class="trademark">This project is not affiliated with, endorsed by, or sponsored by Microsoft. Azure and Azure Local are trademarks of Microsoft Corporation.</p>
       <p class="disclaimer-links">${link(repo, 'Source code &amp; contributions')} · ${link(`${repo}/issues`, 'Report a problem')} · ${link(`${repo}/blob/main/NOTICE.md`, 'Notice &amp; licences')}</p>
     </div>
-    <p class="footer-stats">${plural(live('tsg'), 'guide')} · ${plural(live('known-issue'), 'known issue')} · ${plural(data.releases.length, 'release train')}${archived ? ` · ${plural(archived, 'archived item')} no longer on the official sites` : ''} · index built ${esc(fmtDate(data.generatedAt))}${enrichment ? ` · ${esc(enrichment)}` : ''}</p>`;
+    <p class="footer-stats">${link(`${repo}/releases/tag/v${__APP_VERSION__}`, `v${esc(__APP_VERSION__)}`)} · ${plural(live('tsg'), 'guide')} · ${plural(live('known-issue'), 'known issue')} · ${plural(data.releases.length, 'release train')}${archived ? ` · ${plural(archived, 'archived item')} no longer on the official sites` : ''} · index built ${esc(fmtDate(data.generatedAt))}${enrichment ? ` · ${esc(enrichment)}` : ''}</p>`;
 }
 
 const SOURCE_LABEL: Record<string, string> = { tsg: 'the Supportability guides', learn: 'the Learn known issues and release information' };
@@ -419,6 +429,15 @@ function closeItem() {
   state = { ...state, id: null };
   writeUrl(false);
   update();
+}
+
+/** Pick a release and remember it in this browser for the next visit. */
+function setRelease(id: string | null) {
+  try {
+    if (id) localStorage.setItem(RELEASE_KEY, id);
+    else localStorage.removeItem(RELEASE_KEY);
+  } catch {}
+  commit({ release: id, others: false });
 }
 
 function toggle<T>(list: T[], value: T, on: boolean): T[] {
@@ -514,7 +533,7 @@ function bind() {
   document.addEventListener('change', (e) => {
     const el = e.target as HTMLInputElement | HTMLSelectElement;
     if (el.matches('[data-release-select]')) {
-      commit({ release: el.value || null, others: false });
+      setRelease(el.value || null);
     } else if (el.id === 'sort') {
       commit({ sort: el.value === 'updated' ? 'updated' : 'relevance' });
     } else if (el instanceof HTMLInputElement && el.dataset.filter) {
@@ -534,7 +553,7 @@ function bind() {
       expanded.clear();
       drawerPushed = false;
       document.body.classList.remove('filters-open');
-      commit({ ...defaultState() }, { push: true });
+      commit({ ...defaultState(), release: state.release }, { push: true });
       box.value = '';
       autoGrow(box);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -551,9 +570,11 @@ function bind() {
       autoGrow(box);
       box.focus();
     } else if (t.dataset.release) {
-      commit({ release: t.dataset.release, others: false });
+      // Only the picker remembers; release chips elsewhere (drawer) just navigate.
+      if (t.classList.contains('seg')) setRelease(state.release === t.dataset.release ? null : t.dataset.release);
+      else commit({ release: t.dataset.release, others: false });
     } else if (t.hasAttribute('data-release-clear')) {
-      commit({ release: null, others: false });
+      setRelease(null);
     } else if (t.dataset.others !== undefined) {
       commit({ others: t.dataset.others === '1' });
     } else if (t.dataset.open) {
@@ -574,11 +595,14 @@ function bind() {
       update();
     } else if (t.dataset.remove) {
       const v = t.dataset.value;
-      if (t.dataset.remove === 'release') commit({ release: null, others: false });
+      if (t.dataset.remove === 'release') setRelease(null);
       else if (t.dataset.remove === 'type') commit({ types: state.types.filter((x) => x !== v) });
       else if (t.dataset.remove === 'status') commit({ statuses: state.statuses.filter((x) => x !== v) });
       else if (t.dataset.remove === 'area') commit({ areas: state.areas.filter((x) => x !== v) });
     } else if (t.hasAttribute('data-reset')) {
+      try {
+        localStorage.removeItem(RELEASE_KEY);
+      } catch {}
       commit({ types: [], statuses: [], areas: [], release: null, others: false });
     } else if (t.id === 'toggle-filters') {
       document.body.classList.add('filters-open');
@@ -620,7 +644,10 @@ async function boot() {
   searcher = new Searcher(data.items);
 
   state = parseState(location.search);
+  // A shared link's release wins; otherwise fall back to the one picked last time.
+  if (!new URLSearchParams(location.search).has('v')) state.release = localStorage.getItem(RELEASE_KEY);
   if (state.release && !releaseById.has(state.release)) state.release = null;
+  writeUrl(false);
   if (state.id && !byId.has(state.id)) state.id = null;
   renderFooter();
   renderNotice();

@@ -3,13 +3,19 @@ export const esc = (s: unknown): string =>
 
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Escape text for HTML and wrap query terms in <mark>. */
-export function highlight(text: string, terms: string[]): string {
+/** Escape text for HTML and wrap the first hit of each query term in <mark> (marking every hit drowns the signal). */
+export function highlight(text: string, terms: string[], { all = false } = {}): string {
   const safe = esc(text);
   const usable = terms.filter((t) => t && !['amp', 'quot'].includes(t));
   if (!usable.length) return safe;
   const re = new RegExp(`(${usable.map((t) => reEscape(esc(t))).join('|')})`, 'gi');
-  return safe.replace(re, '<mark>$1</mark>');
+  const seen = new Set<string>();
+  return safe.replace(re, (m) => {
+    const key = m.toLowerCase();
+    if (!all && seen.has(key)) return m;
+    seen.add(key);
+    return `<mark>${m}</mark>`;
+  });
 }
 
 /** A ~max-char window of `text` centred on the first query term hit (or the start). */

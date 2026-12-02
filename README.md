@@ -10,6 +10,7 @@ Search troubleshooting guides, known issues, and release notes.
 **[🌐 Open knowledge.azl.graa.dev](https://knowledge.azl.graa.dev)**
 
 [![Version](https://img.shields.io/github/package-json/v/erikgraa/azure-local-knowledge/main)](package.json)
+[![GitHub release](https://img.shields.io/github/v/release/erikgraa/azure-local-knowledge?include_prereleases&sort=semver)](https://github.com/erikgraa/azure-local-knowledge/releases)
 [![CI](https://github.com/erikgraa/azure-local-knowledge/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/erikgraa/azure-local-knowledge/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/erikgraa/azure-local-knowledge)](LICENSE)
 
@@ -36,6 +37,12 @@ Open **[localhost:8080](http://localhost:8080)**. Prefer Podman? Replace `docker
 The image includes an **offline knowledge snapshot**: searching works without internet access, but linked official guides still need it. It does not refresh itself; pull a newer image and recreate the container to update the snapshot.
 
 See the [self-hosting guide](docs/self-hosting.md) for Podman setup, automatic updates, and pinned snapshots.
+
+## 🏷️ Version
+
+The current version is **0.9.0**, the last release before 1.0. The search page and the [index format](docs/how-it-works.md) are close to final, but they may still change before 1.0. Each version is listed on the [releases page](https://github.com/erikgraa/azure-local-knowledge/releases).
+
+The data is refreshed separately from the version number. The site rebuilds its index every day, so new Azure Local releases and troubleshooting guides appear without a new app version.
 
 ## 📖 Learn more
 
