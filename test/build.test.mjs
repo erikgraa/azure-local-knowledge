@@ -11,6 +11,24 @@ before(async () => {
 
 const byId = (id) => index.items.find((i) => i.id === id);
 
+test('Learn provenance reflects fresh ingestion and preserves the baseline branch on fallback', async () => {
+  const provenance = { repository: 'MicrosoftDocs/azure-stack-docs', branch: 'repo_sync_working_branch' };
+  const source = { ...fixtureSource(), learnProvenance: provenance };
+  const { index: fresh } = await buildIndex({ source });
+  for (const entry of fresh.sources.slice(1)) {
+    assert.equal(entry.repository, provenance.repository);
+    assert.equal(entry.branch, provenance.branch);
+    assert.match(entry.url, /^https:\/\/learn\.microsoft\.com\//);
+  }
+  const baseline = structuredClone(fresh);
+  baseline.sources.slice(1).forEach((entry) => { entry.branch = 'main'; entry.ref = 'old-sha'; });
+  source.learnFiles = async () => { throw new Error('Learn unavailable'); };
+  const { index: fallback } = await buildIndex({ source, baseline });
+  assert.deepEqual(fallback.sources.slice(1), baseline.sources.slice(1));
+  const { index: legacy } = await buildIndex({ source, baseline: index });
+  assert.ok(legacy.sources.slice(1).every((entry) => !('branch' in entry) && !('repository' in entry)));
+});
+
 test('fixture index validates against the JSON schema and has unique ids', () => {
   assert.equal(validateIndex(index), true);
   assert.equal(new Set(index.items.map((i) => i.id)).size, index.items.length);

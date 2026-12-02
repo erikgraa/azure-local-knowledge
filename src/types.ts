@@ -77,7 +77,7 @@ export interface Release {
 export interface IndexData {
   schemaVersion: 1;
   generatedAt: string;
-  sources: { name: string; url: string; ref?: string | null; count?: number }[];
+  sources: { name: string; url: string; ref?: string | null; repository?: string; branch?: string; count?: number }[];
   stats?: Record<string, number>;
   enrichment: { provider: string; model: string | null; enrichedItems: number; pendingItems: number; generatedAt: string } | null;
   degraded?: { source: 'tsg' | 'learn'; since: string; checkedAt?: string; reason: string }[];

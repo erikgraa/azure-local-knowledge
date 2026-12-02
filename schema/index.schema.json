@@ -18,6 +18,8 @@
           "name": { "type": "string" },
           "url": { "type": "string" },
           "ref": { "type": ["string", "null"] },
+          "repository": { "type": "string", "description": "Upstream markdown repository, when known." },
+          "branch": { "type": "string", "description": "Upstream branch used for ingestion; preserved from the baseline on fallback." },
           "count": { "type": "integer" }
         }
       }

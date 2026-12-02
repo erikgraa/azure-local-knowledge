@@ -202,13 +202,21 @@ export async function buildIndex({ source, baseline = null, thresholds = null, n
   }
 
   const degraded = degradedEntries(assessment, baseline);
+  const learnSource = (name, url, count) => {
+    const provenance = assessment.learn.degraded ? baseline.sources.find((s) => s.url === url) : source.learnProvenance;
+    return {
+      name, url, ref: assessment.learn.degraded ? (provenance?.ref ?? null) : null, count,
+      ...(provenance?.repository ? { repository: provenance.repository } : {}),
+      ...(provenance?.branch ? { branch: provenance.branch } : {}),
+    };
+  };
   const index = {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: now,
     sources: [
       { name: 'Azure/AzureLocal-Supportability', url: `https://github.com/${TSG_REPO}`, ref: assessment.tsg.degraded ? null : (tsgRes.value?.tree.ref ?? null), count: counts.tsg },
-      { name: 'Learn: Azure Local known issues', url: 'https://learn.microsoft.com/azure/azure-local/known-issues', ref: null, count: counts['known-issue'] },
-      { name: 'Learn: Azure Local release information', url: 'https://learn.microsoft.com/azure/azure-local/release-information-23h2', ref: null, count: counts.release },
+      learnSource('Learn: Azure Local known issues', 'https://learn.microsoft.com/azure/azure-local/known-issues', counts['known-issue']),
+      learnSource('Learn: Azure Local release information', 'https://learn.microsoft.com/azure/azure-local/release-information-23h2', counts.release),
     ],
     stats: counts,
     degraded,
