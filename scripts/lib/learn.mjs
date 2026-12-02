@@ -6,6 +6,8 @@ import { osVersionFromSolutionVersion, trainFromSolutionVersion, trainKey } from
 
 export const LEARN_BASE = 'https://learn.microsoft.com/azure/azure-local';
 export const DOCS_REPO = 'MicrosoftDocs/azure-stack-docs';
+// Temporary published-content sync workaround; revisit in issue #24.
+export const DOCS_BRANCH = 'repo_sync_working_branch';
 export const DOCS_DIR = 'azure-local';
 
 const KIND_PRIORITY = { open: 0, carried: 1, expected: 2, fixed: 3 };

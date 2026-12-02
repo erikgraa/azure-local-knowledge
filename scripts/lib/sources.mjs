@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOCS_DIR, DOCS_REPO } from './learn.mjs';
+import { DOCS_BRANCH, DOCS_DIR, DOCS_REPO } from './learn.mjs';
 import { TSG_BRANCH, TSG_REPO } from './tsg.mjs';
 import { getGitHubToken, githubContents, githubCommitDates, githubTree, pool, rawFile } from './fetch.mjs';
 
@@ -17,11 +17,13 @@ export const FIXTURE_DIR = resolve(here, '../../test/fixtures');
  *   tsgFile(path)        -> markdown
  *   learnFiles()         -> ['known-issues.md', 'previous-releases/known-issues-24.md', ...]
  *   learnFile(name)      -> markdown (name relative to azure-local/)
+ *   learnProvenance      -> { repository, branch } (fixtures have no upstream provenance)
  *   commitDates(files)   -> Map(path -> { date, firstCommitDate }), best effort
  */
 export function liveSource({ warn = console.warn, cache = {} } = {}) {
   return {
     name: 'live',
+    learnProvenance: { repository: DOCS_REPO, branch: DOCS_BRANCH },
     async tsgTree() {
       const tree = await githubTree(TSG_REPO, TSG_BRANCH);
       return {
@@ -35,7 +37,7 @@ export function liveSource({ warn = console.warn, cache = {} } = {}) {
       const found = new Set(['known-issues.md']);
       for (const dir of [DOCS_DIR, `${DOCS_DIR}/previous-releases`]) {
         try {
-          for (const f of await githubContents(DOCS_REPO, dir, 'main')) {
+          for (const f of await githubContents(DOCS_REPO, dir, DOCS_BRANCH)) {
             if (f.type === 'file' && /^known-issues.*\.md$/i.test(f.name)) found.add(dir === DOCS_DIR ? f.name : `previous-releases/${f.name}`);
           }
         } catch (err) {
@@ -48,7 +50,7 @@ export function liveSource({ warn = console.warn, cache = {} } = {}) {
       }
       return [...found];
     },
-    learnFile: (name) => rawFile(DOCS_REPO, 'main', `${DOCS_DIR}/${name}`),
+    learnFile: (name) => rawFile(DOCS_REPO, DOCS_BRANCH, `${DOCS_DIR}/${name}`),
     async commitDates(files) {
       const out = new Map();
       if (await getGitHubToken()) {

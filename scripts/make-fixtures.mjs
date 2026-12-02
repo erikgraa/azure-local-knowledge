@@ -9,12 +9,12 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rawFile } from './lib/fetch.mjs';
+import { DOCS_BRANCH, DOCS_REPO } from './lib/learn.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(root, 'test/fixtures');
 
 const TSG_REPO = 'Azure/AzureLocal-Supportability';
-const DOCS_REPO = 'MicrosoftDocs/azure-stack-docs';
 
 const TSG_FILES = [
   'TSG/ArcRegistration/README.md',
@@ -62,12 +62,12 @@ async function main() {
     await write(`supportability/${path}`, await rawFile(TSG_REPO, 'main', path));
   }
 
-  const ki = await rawFile(DOCS_REPO, 'main', 'azure-local/known-issues.md');
+  const ki = await rawFile(DOCS_REPO, DOCS_BRANCH, 'azure-local/known-issues.md');
   await write('learn/known-issues.md', trimKnownIssues(ki, ['azloc-2610', 'azloc-2609', 'azloc-previous']));
 
-  await write('learn/release-information-23h2.md', await rawFile(DOCS_REPO, 'main', 'azure-local/release-information-23h2.md'));
+  await write('learn/release-information-23h2.md', await rawFile(DOCS_REPO, DOCS_BRANCH, 'azure-local/release-information-23h2.md'));
 
-  const ki24 = await rawFile(DOCS_REPO, 'main', 'azure-local/previous-releases/known-issues-24.md');
+  const ki24 = await rawFile(DOCS_REPO, DOCS_BRANCH, 'azure-local/previous-releases/known-issues-24.md');
   const cut = ki24.indexOf('## Known issues for version 2411.1');
   await write('learn/previous-releases/known-issues-24.md', cut > 0 ? ki24.slice(0, cut) : ki24);
 }
