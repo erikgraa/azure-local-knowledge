@@ -12,7 +12,7 @@ before(async () => {
 const byId = (id) => index.items.find((i) => i.id === id);
 
 test('Learn provenance reflects fresh ingestion and preserves the baseline branch on fallback', async () => {
-  const provenance = { repository: 'MicrosoftDocs/azure-stack-docs', branch: 'repo_sync_working_branch' };
+  const provenance = { repository: 'MicrosoftDocs/azure-stack-docs', branch: 'main' };
   const source = { ...fixtureSource(), learnProvenance: provenance };
   const { index: fresh } = await buildIndex({ source });
   for (const entry of fresh.sources.slice(1)) {
@@ -21,7 +21,7 @@ test('Learn provenance reflects fresh ingestion and preserves the baseline branc
     assert.match(entry.url, /^https:\/\/learn\.microsoft\.com\//);
   }
   const baseline = structuredClone(fresh);
-  baseline.sources.slice(1).forEach((entry) => { entry.branch = 'main'; entry.ref = 'old-sha'; });
+  baseline.sources.slice(1).forEach((entry) => { entry.branch = 'repo_sync_working_branch'; entry.ref = 'old-sha'; });
   source.learnFiles = async () => { throw new Error('Learn unavailable'); };
   const { index: fallback } = await buildIndex({ source, baseline });
   assert.deepEqual(fallback.sources.slice(1), baseline.sources.slice(1));

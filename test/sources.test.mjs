@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { liveSource } from '../scripts/lib/sources.mjs';
 
-test('Learn discovery and all downloads use the same temporary branch; TSGs still use main', async (t) => {
+test('Learn discovery, downloads, and provenance use main; TSGs still use main', async (t) => {
   const requests = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
     requests.push(new URL(url));
@@ -15,6 +15,7 @@ test('Learn discovery and all downloads use the same temporary branch; TSGs stil
     return new Response('markdown');
   });
   const source = liveSource();
+  assert.deepEqual(source.learnProvenance, { repository: 'MicrosoftDocs/azure-stack-docs', branch: 'main' });
   assert.deepEqual(await source.learnFiles(), [
     'known-issues.md', 'known-issues-extra.md', 'previous-releases/known-issues-extra.md',
   ]);
@@ -23,8 +24,8 @@ test('Learn discovery and all downloads use the same temporary branch; TSGs stil
   const learnRequests = requests.filter((url) => url.pathname.includes('/MicrosoftDocs/azure-stack-docs/'));
   assert.ok(learnRequests.length > 0);
   for (const url of learnRequests) {
-    if (url.hostname === 'api.github.com') assert.equal(url.searchParams.get('ref'), 'repo_sync_working_branch');
-    else assert.match(url.pathname, /^\/MicrosoftDocs\/azure-stack-docs\/repo_sync_working_branch\/azure-local\//);
+    if (url.hostname === 'api.github.com') assert.equal(url.searchParams.get('ref'), 'main');
+    else assert.match(url.pathname, /^\/MicrosoftDocs\/azure-stack-docs\/main\/azure-local\//);
   }
   assert.match(requests.at(-1).pathname, /^\/Azure\/AzureLocal-Supportability\/main\/TSG\//);
 });
@@ -43,5 +44,5 @@ test('Learn discovery fallbacks still download from the selected branch and warn
   assert.equal(warnings.length, 2);
   assert.ok(warnings.every((message) => /could not list.*404/.test(message)));
   for (const file of files) await source.learnFile(file);
-  assert.ok(downloads.every((url) => url.includes('/repo_sync_working_branch/azure-local/')));
+  assert.ok(downloads.every((url) => url.includes('/main/azure-local/')));
 });
